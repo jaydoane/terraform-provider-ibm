@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/IBM-Cloud/terraform-provider-ibm/ibm/conns"
@@ -386,30 +385,20 @@ func GetCloudantClientForUrl(endpoint string, meta interface{}) (*cloudantv1.Clo
 		return nil, err
 	}
 
-	var authenticator core.Authenticator
-	token := session.Config.IAMAccessToken
-
-	if token != "" {
-		token = strings.Replace(token, "Bearer ", "", -1)
-		authenticator = &core.BearerTokenAuthenticator{
-			BearerToken: token,
+	apiKey := session.Config.BluemixAPIKey
+	region := session.Config.Region
+	visibility := session.Config.Visibility
+	iamURL := iamidentity.DefaultServiceURL
+	if visibility == "private" || visibility == "public-and-private" {
+		if region == "us-south" || region == "us-east" {
+			iamURL = conns.ContructEndpoint(fmt.Sprintf("private.%s.iam", region), "cloud.ibm.com")
+		} else {
+			iamURL = conns.ContructEndpoint("private.iam", "cloud.ibm.com")
 		}
-	} else {
-		apiKey := session.Config.BluemixAPIKey
-		region := session.Config.Region
-		visibility := session.Config.Visibility
-		iamURL := iamidentity.DefaultServiceURL
-		if visibility == "private" || visibility == "public-and-private" {
-			if region == "us-south" || region == "us-east" {
-				iamURL = conns.ContructEndpoint(fmt.Sprintf("private.%s.iam", region), "cloud.ibm.com")
-			} else {
-				iamURL = conns.ContructEndpoint("private.iam", "cloud.ibm.com")
-			}
-		}
-		authenticator = &core.IamAuthenticator{
-			ApiKey: apiKey,
-			URL:    conns.EnvFallBack([]string{"IBMCLOUD_IAM_API_ENDPOINT"}, iamURL) + "/identity/token",
-		}
+	}
+	authenticator := &core.IamAuthenticator{
+		ApiKey: apiKey,
+		URL:    conns.EnvFallBack([]string{"IBMCLOUD_IAM_API_ENDPOINT"}, iamURL) + "/identity/token",
 	}
 
 	client, err := cloudantv1.NewCloudantV1(&cloudantv1.CloudantV1Options{
